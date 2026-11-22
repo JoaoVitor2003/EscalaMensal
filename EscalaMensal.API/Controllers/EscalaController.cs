@@ -144,5 +144,43 @@ namespace EscalaMensal.API.Controllers
 
             return Ok(resultado);
         }
+
+        [HttpPost("{id}/publicar")]
+        public async Task<ActionResult> Publicar(int id)
+        {
+            var escala = await _escalaService.ObterPorIdAsync(id);
+            if (escala == null)
+                return NotFound();
+
+            var idAutenticado = User.ObterUsuarioId();
+            var ehAdmin = User.EhAdmin();
+
+            if (!ehAdmin && escala.CriadoPorUsuarioId.HasValue && escala.CriadoPorUsuarioId.Value != idAutenticado)
+            {
+                return Forbid();
+            }
+
+            await _escalaService.PublicarEscalaAsync(id);
+            return Ok(new { message = "Escala publicada com sucesso e snapshot de histórico gerado!" });
+        }
+
+        [HttpPost("{id}/desbloquear")]
+        public async Task<ActionResult> Desbloquear(int id)
+        {
+            var escala = await _escalaService.ObterPorIdAsync(id);
+            if (escala == null)
+                return NotFound();
+
+            var idAutenticado = User.ObterUsuarioId();
+            var ehAdmin = User.EhAdmin();
+
+            if (!ehAdmin && escala.CriadoPorUsuarioId.HasValue && escala.CriadoPorUsuarioId.Value != idAutenticado)
+            {
+                return Forbid();
+            }
+
+            await _escalaService.DesbloquearEscalaAsync(id);
+            return Ok(new { message = "Escala desbloqueada para edição com sucesso!" });
+        }
     }
 }

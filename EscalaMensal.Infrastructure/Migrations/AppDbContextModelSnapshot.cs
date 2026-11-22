@@ -87,6 +87,9 @@ namespace EscalaMensal.Infrastructure.Migrations
                     b.Property<DateOnly>("DataInicio")
                         .HasColumnType("date");
 
+                    b.Property<DateTime?>("DataPublicacao")
+                        .HasColumnType("datetime2");
+
                     b.Property<int>("LimitePermitido")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("int")
@@ -94,6 +97,11 @@ namespace EscalaMensal.Infrastructure.Migrations
 
                     b.Property<int?>("ParoquiaId")
                         .HasColumnType("int");
+
+                    b.Property<int>("Status")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1);
 
                     b.HasKey("Id");
 

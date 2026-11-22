@@ -1,4 +1,5 @@
 using EscalaMensal.Application.DTOs.Missa;
+using EscalaMensal.Domain.Enums;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -15,6 +16,8 @@ namespace EscalaMensal.Application.DTOs.Escala
         public int LimitePermitido { get; set; }
         public int? CriadoPorUsuarioId { get; set; }
         public int? ParoquiaId { get; set; }
+        public StatusEscalaEnum Status { get; set; } = StatusEscalaEnum.Rascunho;
+        public DateTime? DataPublicacao { get; set; }
         public ICollection<MissasDto> Missas { get; set; } = new List<MissasDto>();
     }
 }

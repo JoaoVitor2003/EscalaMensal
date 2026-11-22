@@ -49,6 +49,10 @@ namespace EscalaMensal.Infrastructure.Context
                 .HasDefaultValue(3);
 
             modelBuilder.Entity<Escala>()
+                .Property(e => e.Status)
+                .HasDefaultValue(StatusEscalaEnum.Rascunho);
+
+            modelBuilder.Entity<Escala>()
                 .HasOne(e => e.CriadoPorUsuario)
                 .WithMany()
                 .HasForeignKey(e => e.CriadoPorUsuarioId)

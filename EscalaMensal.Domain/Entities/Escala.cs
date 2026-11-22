@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
+using EscalaMensal.Domain.Enums;
 
 namespace EscalaMensal.Domain.Entities
 {
@@ -16,15 +17,19 @@ namespace EscalaMensal.Domain.Entities
         public Usuario? CriadoPorUsuario { get; private set; }
         public int? ParoquiaId { get; private set; }
         public Paroquia? Paroquia { get; private set; }
+        public StatusEscalaEnum Status { get; private set; } = StatusEscalaEnum.Rascunho;
+        public DateTime? DataPublicacao { get; private set; }
         public ICollection<Missas> Missas { get; private set; } = new List<Missas>();
 
-        public Escala(DateOnly dataInicio, DateOnly dataFim, int limitePermitido, int? criadoPorUsuarioId = null, int? paroquiaId = null)
+        public Escala(DateOnly dataInicio, DateOnly dataFim, int limitePermitido, int? criadoPorUsuarioId = null, int? paroquiaId = null, StatusEscalaEnum status = StatusEscalaEnum.Rascunho, DateTime? dataPublicacao = null)
         {
             DataInicio = dataInicio;
             DataFim = dataFim;
             LimitePermitido = limitePermitido;
             CriadoPorUsuarioId = criadoPorUsuarioId;
             ParoquiaId = paroquiaId;
+            Status = status;
+            DataPublicacao = dataPublicacao;
         }
 
         public void DefinirCriador(int usuarioId)
@@ -35,6 +40,17 @@ namespace EscalaMensal.Domain.Entities
         public void DefinirParoquia(int paroquiaId)
         {
             ParoquiaId = paroquiaId;
+        }
+
+        public void Publicar()
+        {
+            Status = StatusEscalaEnum.Publicada;
+            DataPublicacao = DateTime.UtcNow;
+        }
+
+        public void DesbloquearParaEdicao()
+        {
+            Status = StatusEscalaEnum.Rascunho;
         }
 
         private Escala() { }

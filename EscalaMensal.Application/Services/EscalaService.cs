@@ -26,6 +26,7 @@ namespace EscalaMensal.Application.Services
         private readonly ICargoNivelFuncaoPermitidaRepository _cargoNivelRepository;
         private readonly IRestricaoRepository _restricaoRepository;
         private readonly IUnitOfWork _unitOfWork;
+        private readonly IHistoricoEscalaService _historicoEscalaService;
 
         public EscalaService(
             IEscalaRepository escalaRepository, 
@@ -35,7 +36,8 @@ namespace EscalaMensal.Application.Services
             IMembroRepository membroRepository,
             ICargoNivelFuncaoPermitidaRepository cargoNivelRepository,
             IRestricaoRepository restricaoRepository,
-            IUnitOfWork unitOfWork)
+            IUnitOfWork unitOfWork,
+            IHistoricoEscalaService historicoEscalaService)
         {
             _escalaRepository = escalaRepository;
             _mapper = mapper;
@@ -45,6 +47,7 @@ namespace EscalaMensal.Application.Services
             _cargoNivelRepository = cargoNivelRepository;
             _restricaoRepository = restricaoRepository;
             _unitOfWork = unitOfWork;
+            _historicoEscalaService = historicoEscalaService;
         }
 
         public async Task<EscalaDto?> ObterPorMesAnoAsync(int mes, int ano, int? usuarioId = null, int? perfil = null, int? paroquiaId = null)
@@ -608,6 +611,47 @@ namespace EscalaMensal.Application.Services
                     return ms.ToArray();
                 }
             }
+        }
+
+        public async Task PublicarEscalaAsync(int escalaId)
+        {
+            var escala = await _escalaRepository.ObterPorIdAsync(escalaId);
+            if (escala == null)
+            {
+                throw new DomainException("Escala não encontrada.");
+            }
+
+            escala.Publicar();
+
+            await _unitOfWork.ExecuteInTransactionAsync(async () =>
+            {
+                await _escalaRepository.AtualizarAsync(escala);
+
+                try
+                {
+                    await _historicoEscalaService.FinalizarEscalaAsync(escalaId);
+                }
+                catch (DomainException ex) when (ex.Message.Contains("já está finalizada"))
+                {
+                    // Snapshot idêntico já gravado previamente; publicação segue normalmente
+                }
+            });
+        }
+
+        public async Task DesbloquearEscalaAsync(int escalaId)
+        {
+            var escala = await _escalaRepository.ObterPorIdAsync(escalaId);
+            if (escala == null)
+            {
+                throw new DomainException("Escala não encontrada.");
+            }
+
+            escala.DesbloquearParaEdicao();
+
+            await _unitOfWork.ExecuteInTransactionAsync(async () =>
+            {
+                await _escalaRepository.AtualizarAsync(escala);
+            });
         }
     }
 }

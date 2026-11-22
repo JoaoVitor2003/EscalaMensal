@@ -15,5 +15,7 @@ namespace EscalaMensal.Domain.Interfaces
         Task RemoverAsync(int id);
         byte[] GerarPlanilhaExcel(EscalaDto escala);
         Task<GerarEscalaAleatoriaResultadoDto> GerarEscalaAleatoriaAsync(int escalaId, GerarEscalaAleatoriaRequestDto request);
+        Task PublicarEscalaAsync(int escalaId);
+        Task DesbloquearEscalaAsync(int escalaId);
     }
 }
