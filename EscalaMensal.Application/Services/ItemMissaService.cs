@@ -42,8 +42,41 @@ namespace EscalaMensal.Application.Services
             return dto;
         }
 
+        private async Task ValidarEscalaNaoPublicadaPorMissaIdAsync(int missaId)
+        {
+            var missa = await _missaRepository.ObterPorMissaIdAsync(missaId);
+            if (missa == null)
+            {
+                throw new DomainException("Celebração/missa não encontrada.");
+            }
+
+            var escala = await _escalaRepository.ObterPorIdAsync(missa.EscalaId);
+            if (escala == null)
+            {
+                throw new DomainException("Escala não encontrada.");
+            }
+
+            if (escala.Status == StatusEscalaEnum.Publicada)
+            {
+                throw new DomainException("Esta escala está oficialmente publicada e trancada para alterações. Desbloqueie a edição da escala antes de realizar qualquer modificação.");
+            }
+        }
+
+        private async Task ValidarEscalaNaoPublicadaPorItemMissaIdAsync(int itemMissaId)
+        {
+            var item = await _itemMissaRepository.ObterPorIdAsync(itemMissaId);
+            if (item == null)
+            {
+                throw new DomainException("Vaga da celebração não encontrada.");
+            }
+
+            await ValidarEscalaNaoPublicadaPorMissaIdAsync(item.MissaId);
+        }
+
         public async Task AdicionarAsync(ItemMissaAdicionarDto item)
         {
+            await ValidarEscalaNaoPublicadaPorMissaIdAsync(item.MissaId);
+
             var itemMissaEntity = _mapper.Map<ItemMissa>(item);
 
             var funcao = await _funcaoRepository.ObterPorIdAsync(itemMissaEntity.FuncaoId)
@@ -77,7 +110,7 @@ namespace EscalaMensal.Application.Services
 
             var missa = await _missaRepository.ObterPorMissaIdAsync(itemMissaEntity.MissaId);
 
-            if (membro != null)
+            if (membro != null && missa != null)
             {
                 await ValidarRestricaoEDisponibilidadeDiaEHorarioAsync(membro, missa);
             }
@@ -94,31 +127,33 @@ namespace EscalaMensal.Application.Services
             {
                 throw new DomainException($"Item da missa com ID {item.Id} não encontrado.");
             }
-            ItemMissa itemMissaEntity = _mapper.Map(item, itemMissaExistente);
-            var funcao = await _funcaoRepository.ObterPorIdAsync(itemMissaEntity.FuncaoId)
+
+            await ValidarEscalaNaoPublicadaPorMissaIdAsync(itemMissaExistente.MissaId);
+
+            var funcao = await _funcaoRepository.ObterPorIdAsync(item.FuncaoId)
                          ?? throw new DomainException("Função não encontrada.");
 
             Membro? membro = null;
 
-            if (itemMissaEntity.MembroId.HasValue && itemMissaEntity.MembroId != 0)
+            if (item.MembroId.HasValue && item.MembroId != 0)
             {
-                membro = await _membroRepository.ObterPorIdAsync(itemMissaEntity.MembroId.Value);
+                membro = await _membroRepository.ObterPorIdAsync(item.MembroId.Value);
 
                 if (membro != null)
                 {
-                    if (await _itemMissaRepository.ExisteMembroNaMissaAsync(itemMissaEntity.MissaId, membro.Id))
+                    if (itemMissaExistente.MembroId != membro.Id && await _itemMissaRepository.ExisteMembroNaMissaAsync(itemMissaExistente.MissaId, membro.Id))
                     {
                         throw new DomainException(
                             $"O membro '{membro.Nome}' já está escalado para outra função nesta missa."
                         );
                     }
-                    await ValidarLimiteEscalaAsync(itemMissaEntity.MissaId, membro.Id, itemMissaEntity.Id);
+                    await ValidarLimiteEscalaAsync(itemMissaExistente.MissaId, membro.Id, itemMissaExistente.Id);
                 }
             }
 
-            var missa = await _missaRepository.ObterPorMissaIdAsync(itemMissaEntity.MissaId);
+            var missa = await _missaRepository.ObterPorMissaIdAsync(itemMissaExistente.MissaId);
 
-            if (membro != null)
+            if (membro != null && missa != null)
             {
                 await ValidarRestricaoEDisponibilidadeDiaEHorarioAsync(membro, missa);
             }
@@ -172,13 +207,19 @@ namespace EscalaMensal.Application.Services
         private async Task ValidarLimiteEscalaAsync(int missaId, int membroId, int? itemMissaId = null)
         {
             var missaInfo = await _missaRepository.ObterPorMissaIdAsync(missaId);
+            if (missaInfo == null)
+            {
+                throw new DomainException("Celebração/missa não encontrada.");
+            }
 
             var escala = await _escalaRepository.ObterPorIdAsync(missaInfo.EscalaId);
-
             if (escala == null)
             {
                 throw new DomainException("Escala não encontrada.");
             }
+
+            if (escala.LimitePermitido <= 0)
+                return;
 
             var quantidadeEscalas = await _itemMissaRepository.QuantidadeDeEscalasDoMembroNaEscalaAsync(missaInfo.EscalaId, membroId);
 
@@ -187,19 +228,19 @@ namespace EscalaMensal.Application.Services
                 var itemExistente = await _itemMissaRepository.ObterPorIdAsync(itemMissaId.Value);
                 if (itemExistente?.MembroId == membroId)
                 {
-                    if (quantidadeEscalas >= escala.LimitePermitido)
+                    // O membro já estava neste item; a contagem atual do banco já inclui este item.
+                    if (quantidadeEscalas > escala.LimitePermitido)
                     {
                         throw new DomainException($"Limite atingido! Esta escala permite no máximo {escala.LimitePermitido} participações por pessoa. O membro já possui {quantidadeEscalas} missas confirmadas nesta escala mensal.");
                     }
                     return;
                 }
             }
-            else 
+
+            // Novo membro sendo atribuído a este item (ou nova inserção)
+            if (quantidadeEscalas >= escala.LimitePermitido)
             {
-                if (quantidadeEscalas >= escala.LimitePermitido)
-                {
-                    throw new DomainException($"Limite atingido! Esta escala permite no máximo {escala.LimitePermitido} participações por pessoa. O membro já possui {quantidadeEscalas} missas confirmadas nesta escala mensal.");
-                }
+                throw new DomainException($"Limite atingido! Esta escala permite no máximo {escala.LimitePermitido} participações por pessoa. O membro já possui {quantidadeEscalas} missas confirmadas nesta escala mensal.");
             }
         }
 
@@ -232,12 +273,18 @@ namespace EscalaMensal.Application.Services
 
         public async Task RemoverAsync(int id)
         {
+            await ValidarEscalaNaoPublicadaPorItemMissaIdAsync(id);
             await _itemMissaRepository.RemoverAsync(id);
         }
 
         public async Task AtualizarOrdemAsync(List<AtualizarOrdemItemMissaDto> itens)
         {
-            var entidades = itens
+            if (itens != null && itens.Any())
+            {
+                await ValidarEscalaNaoPublicadaPorItemMissaIdAsync(itens[0].Id);
+            }
+
+            var entidades = itens!
                 .Select(x => new ItemMissa(
                     x.Id,
                     x.Ordem))

@@ -35,14 +35,14 @@ namespace EscalaMensal.Infrastructure.Repositories
                 .AnyAsync(m => m.Dia == dia && m.Horario == horario && m.EscalaId == escalaId);
         }
 
-        public async Task<Missas> ObterPorMissaIdAsync(int missaId)
+        public async Task<Missas?> ObterPorMissaIdAsync(int missaId)
         {
             return await _context.Missas
                     .Include(m => m.ItensMissa)
                     .ThenInclude(f => f.Funcao)
                     .Include(m => m.ItensMissa)
                     .ThenInclude(u => u.Membro)
-                    .FirstAsync(m => m.Id == missaId);
+                    .FirstOrDefaultAsync(m => m.Id == missaId);
         }
 
         public async Task RemoverAsync(int id)

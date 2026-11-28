@@ -124,6 +124,11 @@ namespace EscalaMensal.Application.Services
             if (escala == null)
                 throw new DomainException("Escala não encontrada.");
 
+            if (escala.Status == StatusEscalaEnum.Publicada)
+            {
+                throw new DomainException("Esta escala está oficialmente publicada e trancada para edições. Desbloqueie a escala para poder alterar o período ou configurações.");
+            }
+
             _mapper.Map(escalaDto, escala);
 
             await _escalaRepository.AtualizarAsync(escala);
@@ -131,6 +136,15 @@ namespace EscalaMensal.Application.Services
 
         public async Task RemoverAsync(int id)
         {
+            var escala = await _escalaRepository.ObterPorIdAsync(id);
+            if (escala == null)
+                throw new DomainException("Escala não encontrada.");
+
+            if (escala.Status == StatusEscalaEnum.Publicada)
+            {
+                throw new DomainException("Esta escala está oficialmente publicada e não pode ser excluída diretamente. Desbloqueie a escala antes de realizar a exclusão.");
+            }
+
             await _unitOfWork.ExecuteInTransactionAsync(async () =>
             {
                 await _escalaRepository.RemoverAsync(id);
@@ -164,6 +178,15 @@ namespace EscalaMensal.Application.Services
             if (escala == null)
             {
                 return new GerarEscalaAleatoriaResultadoDto { Sucesso = false, Mensagem = "Escala não encontrada." };
+            }
+
+            if (escala.Status == StatusEscalaEnum.Publicada)
+            {
+                return new GerarEscalaAleatoriaResultadoDto
+                {
+                    Sucesso = false,
+                    Mensagem = "Esta escala está oficialmente publicada e trancada para alterações. Desbloqueie a edição da escala antes de gerar novas alocações."
+                };
             }
 
             if (!escala.Missas.Any())

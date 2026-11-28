@@ -10,7 +10,7 @@ namespace EscalaMensal.Domain.Interfaces
 {
     public interface IMissasService
     {
-        Task<MissasDto> ObterPorMissaIdAsync(int missaId);
+        Task<MissasDto?> ObterPorMissaIdAsync(int missaId);
         Task<MissasDto> AdicionarAsync(MissaAdicionarDto missa);
         Task AtualizarAsync(MissaAtualizarDto missa);
         Task RemoverAsync(int id);

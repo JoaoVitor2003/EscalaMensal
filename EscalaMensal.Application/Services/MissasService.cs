@@ -1,6 +1,7 @@
 using AutoMapper;
 using EscalaMensal.Application.DTOs.Missa;
 using EscalaMensal.Domain.Entities;
+using EscalaMensal.Domain.Enums;
 using EscalaMensal.Domain.Interfaces;
 using EscalaMensal.Domain.Exceptions;
 
@@ -30,6 +31,11 @@ namespace EscalaMensal.Application.Services
             if (escala == null)
             {
                 throw new DomainException("Escala não encontrada.");
+            }
+
+            if (escala.Status == StatusEscalaEnum.Publicada)
+            {
+                throw new DomainException("Não é possível adicionar celebrações a uma escala oficialmente publicada. Desbloqueie a edição da escala antes de realizar alterações.");
             }
 
             if (missa.Dia < escala.DataInicio || missa.Dia > escala.DataFim)
@@ -62,6 +68,11 @@ namespace EscalaMensal.Application.Services
                 throw new DomainException("Escala não encontrada.");
             }
 
+            if (escala.Status == StatusEscalaEnum.Publicada)
+            {
+                throw new DomainException("Não é possível alterar celebrações de uma escala oficialmente publicada. Desbloqueie a edição da escala antes de realizar alterações.");
+            }
+
             if (missa.Dia < escala.DataInicio || missa.Dia > escala.DataFim)
             {
                 throw new DomainException($"A data da missa ({missa.Dia.ToShortDateString()}) está fora do intervalo da escala ({escala.DataInicio.ToShortDateString()} até {escala.DataFim.ToShortDateString()}).");
@@ -76,15 +87,33 @@ namespace EscalaMensal.Application.Services
             await _missaRepository.AtualizarAsync(missaEntity);
         }
 
-        public async Task<MissasDto> ObterPorMissaIdAsync(int missaId)
+        public async Task<MissasDto?> ObterPorMissaIdAsync(int missaId)
         {
             var missa = await _missaRepository.ObterPorMissaIdAsync(missaId);
+            if (missa == null) return null;
             var dto = _mapper.Map<MissasDto>(missa);
             return dto;
         }
 
         public async Task RemoverAsync(int id)
         {
+            var missa = await _missaRepository.ObterPorMissaIdAsync(id);
+            if (missa == null)
+            {
+                throw new DomainException("Celebração/missa não encontrada.");
+            }
+
+            var escala = await _escalaRepository.ObterPorIdAsync(missa.EscalaId);
+            if (escala == null)
+            {
+                throw new DomainException("Escala não encontrada.");
+            }
+
+            if (escala.Status == StatusEscalaEnum.Publicada)
+            {
+                throw new DomainException("Não é possível remover celebrações de uma escala oficialmente publicada. Desbloqueie a edição da escala antes de realizar alterações.");
+            }
+
             await _missaRepository.RemoverAsync(id);
         }
     }
