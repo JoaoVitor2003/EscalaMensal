@@ -2,6 +2,7 @@ using AutoMapper;
 using EscalaMensal.Application.DTOs.Escala;    
 using EscalaMensal.Application.DTOs.ItemMissa;
 using EscalaMensal.Application.DTOs.Missa;
+using EscalaMensal.Application.Interfaces;
 using EscalaMensal.Domain.Entities;
 using EscalaMensal.Domain.Enums;
 using EscalaMensal.Domain.Interfaces;
@@ -27,6 +28,7 @@ namespace EscalaMensal.Application.Services
         private readonly IRestricaoRepository _restricaoRepository;
         private readonly IUnitOfWork _unitOfWork;
         private readonly IHistoricoEscalaService _historicoEscalaService;
+        private readonly IAuditoriaEscalaService _auditoriaService;
 
         public EscalaService(
             IEscalaRepository escalaRepository, 
@@ -37,7 +39,8 @@ namespace EscalaMensal.Application.Services
             ICargoNivelFuncaoPermitidaRepository cargoNivelRepository,
             IRestricaoRepository restricaoRepository,
             IUnitOfWork unitOfWork,
-            IHistoricoEscalaService historicoEscalaService)
+            IHistoricoEscalaService historicoEscalaService,
+            IAuditoriaEscalaService auditoriaService)
         {
             _escalaRepository = escalaRepository;
             _mapper = mapper;
@@ -48,6 +51,7 @@ namespace EscalaMensal.Application.Services
             _restricaoRepository = restricaoRepository;
             _unitOfWork = unitOfWork;
             _historicoEscalaService = historicoEscalaService;
+            _auditoriaService = auditoriaService;
         }
 
         public async Task<EscalaDto?> ObterPorMesAnoAsync(int mes, int ano, int? usuarioId = null, int? perfil = null, int? paroquiaId = null)
@@ -132,6 +136,11 @@ namespace EscalaMensal.Application.Services
             _mapper.Map(escalaDto, escala);
 
             await _escalaRepository.AtualizarAsync(escala);
+
+            await _auditoriaService.RegistrarAsync(
+                escala.Id,
+                TipoAcaoAuditoriaEnum.AtualizarEscala,
+                $"atualizou as configurações da escala ({escala.DataInicio:dd/MM/yyyy} a {escala.DataFim:dd/MM/yyyy}, limite {escala.LimitePermitido})");
         }
 
         public async Task RemoverAsync(int id)
@@ -462,6 +471,11 @@ namespace EscalaMensal.Application.Services
             {
                 await _escalaRepository.AtualizarAsync(escala);
 
+                await _auditoriaService.RegistrarAsync(
+                    escala.Id,
+                    TipoAcaoAuditoriaEnum.GerarEscalaAutomatica,
+                    $"executou a geração automática da escala ({totalAlocadosNestaRodada} {(totalAlocadosNestaRodada == 1 ? "vaga preenchida" : "vagas preenchidas")})");
+
                 var totalVagas = escala.Missas.SelectMany(m => m.ItensMissa).Count();
                 var vagasRestantes = escala.Missas.SelectMany(m => m.ItensMissa).Count(i => !i.MembroId.HasValue);
 
@@ -658,6 +672,11 @@ namespace EscalaMensal.Application.Services
                 {
                     // Snapshot idêntico já gravado previamente; publicação segue normalmente
                 }
+
+                await _auditoriaService.RegistrarAsync(
+                    escalaId,
+                    TipoAcaoAuditoriaEnum.PublicarEscala,
+                    "publicou oficialmente a escala (trancada para edição)");
             });
         }
 
@@ -674,6 +693,11 @@ namespace EscalaMensal.Application.Services
             await _unitOfWork.ExecuteInTransactionAsync(async () =>
             {
                 await _escalaRepository.AtualizarAsync(escala);
+
+                await _auditoriaService.RegistrarAsync(
+                    escalaId,
+                    TipoAcaoAuditoriaEnum.DesbloquearEscala,
+                    "desbloqueou a escala para edição (status alterado para Rascunho)");
             });
         }
     }

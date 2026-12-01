@@ -1,5 +1,6 @@
 using AutoMapper;
 using EscalaMensal.Application.DTOs.Missa;
+using EscalaMensal.Application.Interfaces;
 using EscalaMensal.Domain.Entities;
 using EscalaMensal.Domain.Enums;
 using EscalaMensal.Domain.Interfaces;
@@ -13,16 +14,19 @@ namespace EscalaMensal.Application.Services
         private readonly IFuncaoRepository _funcaoRepository;
         private readonly IEscalaRepository _escalaRepository;
         private readonly IMapper _mapper;
+        private readonly IAuditoriaEscalaService _auditoriaService;
 
         public MissasService(IMissasRepository missaRepository, 
                             IFuncaoRepository funcaoRepository, 
                             IEscalaRepository escalaRepository,
-                            IMapper mapper)
+                            IMapper mapper,
+                            IAuditoriaEscalaService auditoriaService)
         {
             _missaRepository = missaRepository;
             _funcaoRepository = funcaoRepository;
             _escalaRepository = escalaRepository;
             _mapper = mapper;
+            _auditoriaService = auditoriaService;
         }
 
         public async Task<MissasDto> AdicionarAsync(MissaAdicionarDto missa)
@@ -57,6 +61,12 @@ namespace EscalaMensal.Application.Services
             }
 
             await _missaRepository.AdicionarAsync(missaEntity);
+
+            await _auditoriaService.RegistrarAsync(
+                missa.EscalaId,
+                TipoAcaoAuditoriaEnum.AdicionarMissa,
+                $"adicionou a missa de {missa.Dia:dd/MM/yyyy} às {missa.Horario:HH:mm}");
+
             return _mapper.Map<MissasDto>(missaEntity);
         }
 
@@ -115,6 +125,11 @@ namespace EscalaMensal.Application.Services
             }
 
             await _missaRepository.RemoverAsync(id);
+
+            await _auditoriaService.RegistrarAsync(
+                missa.EscalaId,
+                TipoAcaoAuditoriaEnum.RemoverMissa,
+                $"excluiu a missa de {missa.Dia:dd/MM/yyyy} às {missa.Horario:HH:mm}");
         }
     }
 }

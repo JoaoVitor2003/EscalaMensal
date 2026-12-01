@@ -22,6 +22,43 @@ namespace EscalaMensal.Infrastructure.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            modelBuilder.Entity("EscalaMensal.Domain.Entities.AuditoriaEscala", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("DataHora")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Descricao")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<int>("EscalaId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("TipoAcao")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("UsuarioId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("UsuarioNome")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EscalaId", "DataHora");
+
+                    b.ToTable("AuditoriasEscala", (string)null);
+                });
+
             modelBuilder.Entity("EscalaMensal.Domain.Entities.CargoNivelFuncaoPermitida", b =>
                 {
                     b.Property<int>("Id")
@@ -877,6 +914,17 @@ namespace EscalaMensal.Infrastructure.Migrations
                     b.HasIndex("MissaPadraoId");
 
                     b.ToTable("FuncaoMissaPadrao");
+                });
+
+            modelBuilder.Entity("EscalaMensal.Domain.Entities.AuditoriaEscala", b =>
+                {
+                    b.HasOne("EscalaMensal.Domain.Entities.Escala", "Escala")
+                        .WithMany()
+                        .HasForeignKey("EscalaId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Escala");
                 });
 
             modelBuilder.Entity("EscalaMensal.Domain.Entities.CargoNivelFuncaoPermitida", b =>

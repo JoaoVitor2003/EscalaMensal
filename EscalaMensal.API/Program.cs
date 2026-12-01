@@ -28,8 +28,10 @@ builder.Services.AddDbContext<AppDbContext>(opt =>
     }));
 
 builder.Services.AddControllers();
+builder.Services.AddHttpContextAccessor();
 
 builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
+builder.Services.AddScoped<IUsuarioAtualService, EscalaMensal.API.Services.UsuarioAtualService>();
 
 builder.Services.AddScoped<IEscalaRepository, EscalaRepository>();
 builder.Services.AddScoped<IRestricaoRepository, RestricaoRepository>();
@@ -44,6 +46,7 @@ builder.Services.AddScoped<IHorarioFixoRepository, HorarioFixoRepository>();
 builder.Services.AddScoped<IMissaPadraoRepository, MissaPadraoRepository>();
 builder.Services.AddScoped<IUsuarioRepository, UsuarioRepository>();
 builder.Services.AddScoped<IParoquiaRepository, ParoquiaRepository>();
+builder.Services.AddScoped<IAuditoriaEscalaRepository, AuditoriaEscalaRepository>();
 
 builder.Services.AddSingleton<IPasswordHasher, BCryptPasswordHasher>();
 builder.Services.AddScoped<ITokenService, TokenService>();
@@ -60,6 +63,7 @@ builder.Services.AddScoped<IHorarioFixoService, HorarioFixoService>();
 builder.Services.AddScoped<IMissaPadraoService, MissaPadraoService>();
 builder.Services.AddScoped<IUsuarioService, UsuarioService>();
 builder.Services.AddScoped<IParoquiaService, ParoquiaService>();
+builder.Services.AddScoped<IAuditoriaEscalaService, AuditoriaEscalaService>();
 
 // Configuração de Autenticação JWT Rígida
 var jwtKey = builder.Configuration["Jwt:Key"] ?? "EscalaMensalSuperSecretKey2026LiturgiaAppSecuritySecretKey#99";

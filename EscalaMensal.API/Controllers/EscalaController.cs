@@ -1,5 +1,7 @@
 using EscalaMensal.API.Extensions;
+using EscalaMensal.Application.DTOs.Auditoria;
 using EscalaMensal.Application.DTOs.Escala;
+using EscalaMensal.Application.Interfaces;
 using EscalaMensal.Domain.Interfaces;
 using EscalaMensal.Domain.Enums;
 using Microsoft.AspNetCore.Authorization;
@@ -14,10 +16,12 @@ namespace EscalaMensal.API.Controllers
     public class EscalaController : ControllerBase
     {
         private readonly IEscalaService _escalaService;
+        private readonly IAuditoriaEscalaService _auditoriaService;
 
-        public EscalaController(IEscalaService escalaService)
+        public EscalaController(IEscalaService escalaService, IAuditoriaEscalaService auditoriaService)
         {
             _escalaService = escalaService;
+            _auditoriaService = auditoriaService;
         }
 
         [HttpGet]
@@ -181,6 +185,18 @@ namespace EscalaMensal.API.Controllers
 
             await _escalaService.DesbloquearEscalaAsync(id);
             return Ok(new { message = "Escala desbloqueada para edição com sucesso!" });
+        }
+
+        [HttpGet("{id}/auditoria")]
+        public async Task<ActionResult<List<AuditoriaEscalaDto>>> ObterAuditoria(int id, [FromQuery] int limite = 200)
+        {
+            var escala = await _escalaService.ObterPorIdAsync(id);
+            if (escala == null)
+                return NotFound();
+
+            var limiteSeguro = Math.Clamp(limite, 1, 500);
+            var logs = await _auditoriaService.ObterPorEscalaIdAsync(id, limiteSeguro);
+            return Ok(logs);
         }
     }
 }

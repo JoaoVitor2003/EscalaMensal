@@ -33,6 +33,7 @@ namespace EscalaMensal.Infrastructure.Context
         public DbSet<UsuarioParoquia> UsuarioParoquias { get; set; }
         public DbSet<SolicitacaoAcessoParoquia> SolicitacoesAcessoParoquia { get; set; }
         public DbSet<ReivindicacaoParoquia> ReivindicacoesParoquia { get; set; }
+        public DbSet<AuditoriaEscala> AuditoriasEscala { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -340,6 +341,22 @@ namespace EscalaMensal.Infrastructure.Context
                 .WithMany(p => p.MissasPadrao)
                 .HasForeignKey(mp => mp.ParoquiaId)
                 .OnDelete(DeleteBehavior.Cascade);
+
+            modelBuilder.Entity<AuditoriaEscala>(entity =>
+            {
+                entity.ToTable("AuditoriasEscala");
+                entity.HasKey(a => a.Id);
+                entity.Property(a => a.UsuarioNome).IsRequired().HasMaxLength(120);
+                entity.Property(a => a.Descricao).IsRequired().HasMaxLength(500);
+                entity.Property(a => a.TipoAcao).IsRequired();
+                entity.Property(a => a.DataHora).IsRequired();
+                entity.HasIndex(a => new { a.EscalaId, a.DataHora });
+
+                entity.HasOne(a => a.Escala)
+                      .WithMany()
+                      .HasForeignKey(a => a.EscalaId)
+                      .OnDelete(DeleteBehavior.Cascade);
+            });
         }
 
     }

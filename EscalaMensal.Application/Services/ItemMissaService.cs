@@ -1,6 +1,7 @@
 using System.Linq;
 using AutoMapper;
 using EscalaMensal.Application.DTOs.ItemMissa;
+using EscalaMensal.Application.Interfaces;
 using EscalaMensal.Domain.Entities;
 using EscalaMensal.Domain.Enums;
 using EscalaMensal.Domain.Exceptions;
@@ -21,8 +22,18 @@ namespace EscalaMensal.Application.Services
         private readonly IRestricaoRepository _restricaoRepository;
         private readonly ICargoNivelFuncaoPermitidaRepository _cargoNivelFuncaoPermitidaRepository;
         private readonly IMapper _mapper;
+        private readonly IAuditoriaEscalaService _auditoriaService;
 
-        public ItemMissaService(IItemMissaRepository itemMissaRepository, IFuncaoRepository funcaoRepository, IMembroRepository membroRepository, IEscalaRepository escalaRepository, IMissasRepository missaRepository, IRestricaoRepository restricaoRepository, ICargoNivelFuncaoPermitidaRepository cargoNivelFuncaoPermitidaRepository, IMapper mapper)
+        public ItemMissaService(
+            IItemMissaRepository itemMissaRepository,
+            IFuncaoRepository funcaoRepository,
+            IMembroRepository membroRepository,
+            IEscalaRepository escalaRepository,
+            IMissasRepository missaRepository,
+            IRestricaoRepository restricaoRepository,
+            ICargoNivelFuncaoPermitidaRepository cargoNivelFuncaoPermitidaRepository,
+            IMapper mapper,
+            IAuditoriaEscalaService auditoriaService)
         {
             _itemMissaRepository = itemMissaRepository;
             _funcaoRepository = funcaoRepository;
@@ -32,6 +43,7 @@ namespace EscalaMensal.Application.Services
             _restricaoRepository = restricaoRepository;
             _cargoNivelFuncaoPermitidaRepository = cargoNivelFuncaoPermitidaRepository;
             _mapper = mapper;
+            _auditoriaService = auditoriaService;
         }
 
         public async Task<ItemMissaDto> ObterPorMissaIdAsync(int escalaId)
@@ -118,6 +130,16 @@ namespace EscalaMensal.Application.Services
             await ValidarFuncaoMembroAsync(funcao, membro);
 
             await _itemMissaRepository.AdicionarAsync(itemMissaEntity);
+
+            if (missa != null)
+            {
+                var sigla = !string.IsNullOrWhiteSpace(funcao.Abreviacao) ? funcao.Abreviacao : funcao.Nome;
+                var extraMembro = membro != null ? $" com {membro.Nome}" : "";
+                await _auditoriaService.RegistrarAsync(
+                    missa.EscalaId,
+                    TipoAcaoAuditoriaEnum.AdicionarFuncao,
+                    $"adicionou a vaga {sigla} ({funcao.Nome}){extraMembro} na missa de {missa.Dia:dd/MM} às {missa.Horario:HH:mm}");
+            }
         }
 
         public async Task UpdateAsync(ItemMissaAtualizarDto item)
@@ -129,6 +151,9 @@ namespace EscalaMensal.Application.Services
             }
 
             await ValidarEscalaNaoPublicadaPorMissaIdAsync(itemMissaExistente.MissaId);
+
+            var membroAnteriorId = itemMissaExistente.MembroId;
+            var membroAnteriorNome = itemMissaExistente.Membro?.Nome;
 
             var funcao = await _funcaoRepository.ObterPorIdAsync(item.FuncaoId)
                          ?? throw new DomainException("Função não encontrada.");
@@ -163,6 +188,31 @@ namespace EscalaMensal.Application.Services
             itemMissaExistente.AtribuirMembro(item.MembroId);
 
             await _itemMissaRepository.AtualizarAsync(itemMissaExistente);
+
+            var novoMembroId = itemMissaExistente.MembroId;
+            if (missa != null && membroAnteriorId != novoMembroId)
+            {
+                var sigla = !string.IsNullOrWhiteSpace(funcao.Abreviacao) ? funcao.Abreviacao : funcao.Nome;
+                string descricao;
+
+                if (string.IsNullOrWhiteSpace(membroAnteriorNome) && membro != null)
+                {
+                    descricao = $"escalou {membro.Nome} na função {sigla} (missa de {missa.Dia:dd/MM} às {missa.Horario:HH:mm})";
+                }
+                else if (!string.IsNullOrWhiteSpace(membroAnteriorNome) && membro == null)
+                {
+                    descricao = $"removeu {membroAnteriorNome} da função {sigla} (missa de {missa.Dia:dd/MM} às {missa.Horario:HH:mm})";
+                }
+                else
+                {
+                    descricao = $"alterou a função {sigla} de {membroAnteriorNome ?? "Vazio"} para {membro?.Nome ?? "Vazio"} (missa de {missa.Dia:dd/MM} às {missa.Horario:HH:mm})";
+                }
+
+                await _auditoriaService.RegistrarAsync(
+                    missa.EscalaId,
+                    TipoAcaoAuditoriaEnum.AlterarMembro,
+                    descricao);
+            }
         }
 
         private async Task ValidarRestricaoEDisponibilidadeDiaEHorarioAsync(Membro membro, Missas missa)
@@ -273,15 +323,41 @@ namespace EscalaMensal.Application.Services
 
         public async Task RemoverAsync(int id)
         {
-            await ValidarEscalaNaoPublicadaPorItemMissaIdAsync(id);
+            var item = await _itemMissaRepository.ObterPorIdAsync(id);
+            if (item == null)
+            {
+                throw new DomainException("Vaga da celebração não encontrada.");
+            }
+
+            await ValidarEscalaNaoPublicadaPorMissaIdAsync(item.MissaId);
+            var missa = await _missaRepository.ObterPorMissaIdAsync(item.MissaId);
+
             await _itemMissaRepository.RemoverAsync(id);
+
+            if (missa != null)
+            {
+                var sigla = !string.IsNullOrWhiteSpace(item.Funcao?.Abreviacao)
+                    ? item.Funcao.Abreviacao
+                    : (item.Funcao?.Nome ?? "Função");
+                var extraMembro = item.Membro != null ? $" (ocupada por {item.Membro.Nome})" : "";
+                await _auditoriaService.RegistrarAsync(
+                    missa.EscalaId,
+                    TipoAcaoAuditoriaEnum.RemoverFuncao,
+                    $"removeu a vaga {sigla}{extraMembro} da missa de {missa.Dia:dd/MM} às {missa.Horario:HH:mm}");
+            }
         }
 
         public async Task AtualizarOrdemAsync(List<AtualizarOrdemItemMissaDto> itens)
         {
+            Missas? missa = null;
             if (itens != null && itens.Any())
             {
-                await ValidarEscalaNaoPublicadaPorItemMissaIdAsync(itens[0].Id);
+                var primeiroItem = await _itemMissaRepository.ObterPorIdAsync(itens[0].Id);
+                if (primeiroItem != null)
+                {
+                    await ValidarEscalaNaoPublicadaPorMissaIdAsync(primeiroItem.MissaId);
+                    missa = await _missaRepository.ObterPorMissaIdAsync(primeiroItem.MissaId);
+                }
             }
 
             var entidades = itens!
@@ -291,6 +367,14 @@ namespace EscalaMensal.Application.Services
                 .ToList();
 
             await _itemMissaRepository.AtualizarOrdemItensMissa(entidades);
+
+            if (missa != null)
+            {
+                await _auditoriaService.RegistrarAsync(
+                    missa.EscalaId,
+                    TipoAcaoAuditoriaEnum.ReordenarFuncoes,
+                    $"reordenou as funções da missa de {missa.Dia:dd/MM} às {missa.Horario:HH:mm}");
+            }
         }
 
         public async Task AtualizarAsync(ItemMissaAtualizarDto item)
