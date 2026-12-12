@@ -64,6 +64,7 @@ builder.Services.AddScoped<IMissaPadraoService, MissaPadraoService>();
 builder.Services.AddScoped<IUsuarioService, UsuarioService>();
 builder.Services.AddScoped<IParoquiaService, ParoquiaService>();
 builder.Services.AddScoped<IAuditoriaEscalaService, AuditoriaEscalaService>();
+builder.Services.AddScoped<IEstatisticasService, EstatisticasService>();
 
 // Configuração de Autenticação JWT Rígida
 var jwtKey = builder.Configuration["Jwt:Key"] ?? "EscalaMensalSuperSecretKey2026LiturgiaAppSecuritySecretKey#99";
