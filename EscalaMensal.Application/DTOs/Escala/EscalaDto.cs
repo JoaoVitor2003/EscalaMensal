@@ -18,6 +18,7 @@ namespace EscalaMensal.Application.DTOs.Escala
         public int? ParoquiaId { get; set; }
         public StatusEscalaEnum Status { get; set; } = StatusEscalaEnum.Rascunho;
         public DateTime? DataPublicacao { get; set; }
+        public string? CodigoPublico { get; set; }
         public ICollection<MissasDto> Missas { get; set; } = new List<MissasDto>();
     }
 }

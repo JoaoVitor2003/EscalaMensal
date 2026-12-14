@@ -12,6 +12,7 @@ namespace EscalaMensal.Domain.Interfaces
         Task<Escala?> ObterPorMesAnoAsync(int mes, int ano, int? usuarioId = null, int? perfil = null, int? paroquiaId = null);
         Task<List<Escala>> ObterTodasAsync(int? usuarioId = null, int? perfil = null, int? paroquiaId = null);
         Task<Escala?> ObterPorIdAsync(int id);
+        Task<Escala?> ObterPorCodigoPublicoAsync(string codigoPublico);
         Task AdicionarAsync(Escala escala);
         Task AtualizarAsync(Escala escala);
         Task RemoverAsync(int id);

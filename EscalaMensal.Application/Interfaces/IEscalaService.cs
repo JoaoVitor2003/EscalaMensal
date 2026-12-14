@@ -17,5 +17,7 @@ namespace EscalaMensal.Domain.Interfaces
         Task<GerarEscalaAleatoriaResultadoDto> GerarEscalaAleatoriaAsync(int escalaId, GerarEscalaAleatoriaRequestDto request);
         Task PublicarEscalaAsync(int escalaId);
         Task DesbloquearEscalaAsync(int escalaId);
+        Task<string> ObterOuGerarCodigoPublicoAsync(int escalaId);
+        Task<EscalaPublicaDto?> ObterEscalaPublicaAsync(string codigoPublico);
     }
 }

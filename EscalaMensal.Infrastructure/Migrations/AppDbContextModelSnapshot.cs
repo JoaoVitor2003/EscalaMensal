@@ -115,6 +115,10 @@ namespace EscalaMensal.Infrastructure.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<string>("CodigoPublico")
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
                     b.Property<int?>("CriadoPorUsuarioId")
                         .HasColumnType("int");
 
@@ -141,6 +145,8 @@ namespace EscalaMensal.Infrastructure.Migrations
                         .HasDefaultValue(1);
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CodigoPublico");
 
                     b.HasIndex("CriadoPorUsuarioId");
 

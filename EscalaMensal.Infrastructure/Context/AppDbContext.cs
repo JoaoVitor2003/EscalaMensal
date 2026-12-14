@@ -54,6 +54,13 @@ namespace EscalaMensal.Infrastructure.Context
                 .HasDefaultValue(StatusEscalaEnum.Rascunho);
 
             modelBuilder.Entity<Escala>()
+                .Property(e => e.CodigoPublico)
+                .HasMaxLength(32);
+
+            modelBuilder.Entity<Escala>()
+                .HasIndex(e => e.CodigoPublico);
+
+            modelBuilder.Entity<Escala>()
                 .HasOne(e => e.CriadoPorUsuario)
                 .WithMany()
                 .HasForeignKey(e => e.CriadoPorUsuarioId)

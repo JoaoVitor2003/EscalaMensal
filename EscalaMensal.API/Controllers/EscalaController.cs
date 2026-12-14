@@ -198,5 +198,30 @@ namespace EscalaMensal.API.Controllers
             var logs = await _auditoriaService.ObterPorEscalaIdAsync(id, limiteSeguro);
             return Ok(logs);
         }
+
+        [HttpPost("{id}/link-publico")]
+        public async Task<ActionResult> ObterOuGerarLinkPublico(int id)
+        {
+            var escala = await _escalaService.ObterPorIdAsync(id);
+            if (escala == null)
+                return NotFound();
+
+            var codigo = await _escalaService.ObterOuGerarCodigoPublicoAsync(id);
+            return Ok(new { codigoPublico = codigo });
+        }
+
+        [AllowAnonymous]
+        [HttpGet("publica/{codigo}")]
+        public async Task<ActionResult<EscalaPublicaDto>> ObterEscalaPublica(string codigo)
+        {
+            if (string.IsNullOrWhiteSpace(codigo) || codigo.Length > 32)
+                return NotFound();
+
+            var escalaPublica = await _escalaService.ObterEscalaPublicaAsync(codigo.Trim());
+            if (escalaPublica == null)
+                return NotFound(new { error = "Escala não encontrada ou link inválido." });
+
+            return Ok(escalaPublica);
+        }
     }
 }

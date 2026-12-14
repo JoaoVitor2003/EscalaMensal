@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;     
 using System.Linq;
+using System.Security.Cryptography;
 using System.Text;
 using System.Threading.Tasks;
 using EscalaMensal.Domain.Enums;
@@ -19,6 +20,7 @@ namespace EscalaMensal.Domain.Entities
         public Paroquia? Paroquia { get; private set; }
         public StatusEscalaEnum Status { get; private set; } = StatusEscalaEnum.Rascunho;
         public DateTime? DataPublicacao { get; private set; }
+        public string? CodigoPublico { get; private set; }
         public ICollection<Missas> Missas { get; private set; } = new List<Missas>();
 
         public Escala(DateOnly dataInicio, DateOnly dataFim, int limitePermitido, int? criadoPorUsuarioId = null, int? paroquiaId = null, StatusEscalaEnum status = StatusEscalaEnum.Rascunho, DateTime? dataPublicacao = null)
@@ -30,6 +32,7 @@ namespace EscalaMensal.Domain.Entities
             ParoquiaId = paroquiaId;
             Status = status;
             DataPublicacao = dataPublicacao;
+            GarantirCodigoPublico();
         }
 
         public void DefinirCriador(int usuarioId)
@@ -42,10 +45,20 @@ namespace EscalaMensal.Domain.Entities
             ParoquiaId = paroquiaId;
         }
 
+        public string GarantirCodigoPublico()
+        {
+            if (string.IsNullOrWhiteSpace(CodigoPublico))
+            {
+                CodigoPublico = Convert.ToHexString(RandomNumberGenerator.GetBytes(6)).ToLowerInvariant();
+            }
+            return CodigoPublico;
+        }
+
         public void Publicar()
         {
             Status = StatusEscalaEnum.Publicada;
             DataPublicacao = DateTime.UtcNow;
+            GarantirCodigoPublico();
         }
 
         public void DesbloquearParaEdicao()

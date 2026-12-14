@@ -700,5 +700,70 @@ namespace EscalaMensal.Application.Services
                     "desbloqueou a escala para edição (status alterado para Rascunho)");
             });
         }
+
+        public async Task<string> ObterOuGerarCodigoPublicoAsync(int escalaId)
+        {
+            var escala = await _escalaRepository.ObterPorIdAsync(escalaId);
+            if (escala == null)
+            {
+                throw new DomainException("Escala não encontrada.");
+            }
+
+            if (string.IsNullOrWhiteSpace(escala.CodigoPublico))
+            {
+                escala.GarantirCodigoPublico();
+                await _escalaRepository.AtualizarAsync(escala);
+            }
+
+            return escala.CodigoPublico!;
+        }
+
+        public async Task<EscalaPublicaDto?> ObterEscalaPublicaAsync(string codigoPublico)
+        {
+            var escala = await _escalaRepository.ObterPorCodigoPublicoAsync(codigoPublico);
+            if (escala == null)
+                return null;
+
+            var compromissos = escala.Missas
+                .SelectMany(m => m.ItensMissa
+                    .Where(i => i.MembroId.HasValue && i.Membro != null)
+                    .Select(i => new CompromissoPublicoDto
+                    {
+                        MissaId = m.Id,
+                        Dia = m.Dia,
+                        Horario = m.Horario,
+                        MembroId = i.MembroId!.Value,
+                        FuncaoNome = i.Funcao?.Nome ?? "Função",
+                        FuncaoAbreviacao = !string.IsNullOrWhiteSpace(i.Funcao?.Abreviacao)
+                            ? i.Funcao.Abreviacao
+                            : (i.Funcao?.Nome ?? "")
+                    }))
+                .OrderBy(c => c.Dia)
+                .ThenBy(c => c.Horario)
+                .ToList();
+
+            var membros = escala.Missas
+                .SelectMany(m => m.ItensMissa)
+                .Where(i => i.MembroId.HasValue && i.Membro != null)
+                .GroupBy(i => i.MembroId!.Value)
+                .Select(g => new MembroPublicoDto
+                {
+                    Id = g.Key,
+                    Nome = g.First().Membro!.Nome
+                })
+                .OrderBy(m => m.Nome)
+                .ToList();
+
+            return new EscalaPublicaDto
+            {
+                CodigoPublico = escala.CodigoPublico ?? codigoPublico,
+                ParoquiaNome = escala.Paroquia?.Nome ?? "Escala Litúrgica",
+                DataInicio = escala.DataInicio,
+                DataFim = escala.DataFim,
+                Status = escala.Status,
+                Membros = membros,
+                Compromissos = compromissos
+            };
+        }
     }
 }

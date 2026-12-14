@@ -38,6 +38,23 @@ namespace EscalaMensal.Infrastructure.Repositories
                 .FirstOrDefaultAsync(e => e.Id == id);
         }
 
+        public async Task<Escala?> ObterPorCodigoPublicoAsync(string codigoPublico)
+        {
+            if (string.IsNullOrWhiteSpace(codigoPublico))
+                return null;
+
+            return await _context.Escalas
+                .AsNoTracking()
+                .Include(e => e.Paroquia)
+                .Include(e => e.Missas)
+                    .ThenInclude(m => m.ItensMissa)
+                    .ThenInclude(i => i.Funcao)
+                .Include(e => e.Missas)
+                    .ThenInclude(m => m.ItensMissa)
+                    .ThenInclude(i => i.Membro)
+                .FirstOrDefaultAsync(e => e.CodigoPublico == codigoPublico);
+        }
+
         public async Task<Escala?> ObterPorMesAnoAsync(int mes, int ano, int? usuarioId = null, int? perfil = null, int? paroquiaId = null)
         {
             var query = _context.Escalas
