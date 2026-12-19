@@ -19,6 +19,7 @@ namespace EscalaMensal.Application.DTOs.Escala
     {
         public int Id { get; set; }
         public string Nome { get; set; } = string.Empty;
+        public CargoEnum Cargo { get; set; }
     }
 
     public class CompromissoPublicoDto

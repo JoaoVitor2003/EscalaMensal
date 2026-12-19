@@ -749,7 +749,8 @@ namespace EscalaMensal.Application.Services
                 .Select(g => new MembroPublicoDto
                 {
                     Id = g.Key,
-                    Nome = g.First().Membro!.Nome
+                    Nome = g.First().Membro!.Nome,
+                    Cargo = g.First().Membro!.Cargo
                 })
                 .OrderBy(m => m.Nome)
                 .ToList();
