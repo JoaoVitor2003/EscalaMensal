@@ -223,5 +223,26 @@ namespace EscalaMensal.API.Controllers
 
             return Ok(escalaPublica);
         }
+
+        /// <summary>
+        /// Raio-X Pré-Publicação (Exclusivo Premium / Administrador).
+        /// Detecta vagas abertas, irmãos separados, restrições, sobrecarga no mesmo dia e membros sem escala.
+        /// </summary>
+        [Authorize(Roles = "Administrador,Premium")]
+        [HttpGet("{id}/raio-x")]
+        public async Task<ActionResult<RaioXEscalaDto>> ObterRaioX(int id)
+        {
+            if (!User.EhPremiumOuAdmin())
+            {
+                return StatusCode(403, new { error = "Recurso exclusivo do Plano Premium. Atualize seu plano para utilizar o Raio-X Pré-Publicação!" });
+            }
+
+            var escala = await _escalaService.ObterPorIdAsync(id);
+            if (escala == null)
+                return NotFound();
+
+            var raioX = await _escalaService.GerarRaioXAsync(id);
+            return Ok(raioX);
+        }
     }
 }

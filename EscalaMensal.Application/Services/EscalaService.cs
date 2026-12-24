@@ -766,5 +766,181 @@ namespace EscalaMensal.Application.Services
                 Compromissos = compromissos
             };
         }
+
+        public async Task<RaioXEscalaDto> GerarRaioXAsync(int escalaId)
+        {
+            var escala = await _escalaRepository.ObterPorIdAsync(escalaId);
+            if (escala == null)
+            {
+                throw new DomainException("Escala não encontrada.");
+            }
+
+            var resultado = new RaioXEscalaDto { EscalaId = escalaId };
+            var todosMembros = await _membroRepository.ObterTodosAsync(escala.ParoquiaId);
+            var membrosAtivos = todosMembros.Where(m => m.Ativo).ToList();
+            var mapaMembros = todosMembros.ToDictionary(m => m.Id, m => m);
+
+            var missasOrdenadas = escala.Missas
+                .OrderBy(m => m.Dia)
+                .ThenBy(m => m.Horario)
+                .ToList();
+
+            // Carregar restrições dos meses envolvidos na escala
+            var mesesAnos = missasOrdenadas
+                .Select(m => new { m.Dia.Month, m.Dia.Year })
+                .Distinct()
+                .ToList();
+
+            var restricoes = new List<Restricao>();
+            foreach (var ma in mesesAnos)
+            {
+                var rMes = await _restricaoRepository.ObterPorMesAnoAsync(ma.Month, ma.Year);
+                if (rMes != null)
+                    restricoes.AddRange(rMes);
+            }
+
+            var restricoesPorMembro = restricoes
+                .GroupBy(r => r.MembroId)
+                .ToDictionary(g => g.Key, g => g.Select(r => DateOnly.FromDateTime(r.Data)).ToHashSet());
+
+            // 1. Vagas em aberto & 2. Conflitos de restrição & 3. Irmãos separados na mesma missa
+            var paresIrmaosVerificadosPorMissa = new HashSet<(int MissaId, int MenorId, int MaiorId)>();
+
+            foreach (var missa in missasOrdenadas)
+            {
+                var membrosNaMissaIds = missa.ItensMissa
+                    .Where(i => i.MembroId.HasValue)
+                    .Select(i => i.MembroId!.Value)
+                    .ToHashSet();
+
+                foreach (var item in missa.ItensMissa.OrderBy(i => i.Ordem))
+                {
+                    var sigla = !string.IsNullOrWhiteSpace(item.Funcao?.Abreviacao)
+                        ? item.Funcao.Abreviacao
+                        : (item.Funcao?.Nome ?? "Função");
+                    var nomeFuncao = item.Funcao?.Nome ?? sigla;
+
+                    if (!item.MembroId.HasValue)
+                    {
+                        resultado.VagasEmAberto.Add(new RaioXAlertaDto
+                        {
+                            Titulo = $"Vaga aberta: {sigla} ({nomeFuncao})",
+                            Detalhe = $"Missa de {missa.Dia:dd/MM/yyyy} às {missa.Horario:HH:mm} está sem pessoa alocada.",
+                            Dia = missa.Dia,
+                            Horario = missa.Horario,
+                            Severidade = "Critico"
+                        });
+                        continue;
+                    }
+
+                    int mId = item.MembroId.Value;
+                    var nomeMembro = item.Membro?.Nome ?? (mapaMembros.TryGetValue(mId, out var mm) ? mm.Nome : $"Membro #{mId}");
+
+                    // Conflito com restrição cadastrada na data
+                    if (restricoesPorMembro.TryGetValue(mId, out var datasRestritas) && datasRestritas.Contains(missa.Dia))
+                    {
+                        resultado.ConflitosRestricao.Add(new RaioXAlertaDto
+                        {
+                            Titulo = $"{nomeMembro} possui restrição nesta data",
+                            Detalhe = $"Escalado(a) como {sigla} em {missa.Dia:dd/MM/yyyy} às {missa.Horario:HH:mm}, mas há restrição cadastrada.",
+                            Dia = missa.Dia,
+                            Horario = missa.Horario,
+                            Severidade = "Critico"
+                        });
+                    }
+
+                    // Irmão / membro vinculado não está na mesma missa
+                    if (mapaMembros.TryGetValue(mId, out var membroInfo) && membroInfo.MembroVinculadoId.HasValue)
+                    {
+                        int irmaoId = membroInfo.MembroVinculadoId.Value;
+                        if (mapaMembros.TryGetValue(irmaoId, out var irmaoInfo) && irmaoInfo.Ativo && !membrosNaMissaIds.Contains(irmaoId))
+                        {
+                            int menor = Math.Min(mId, irmaoId);
+                            int maior = Math.Max(mId, irmaoId);
+                            if (paresIrmaosVerificadosPorMissa.Add((missa.Id, menor, maior)))
+                            {
+                                // Verifica se o irmão está escalado em outra missa do mesmo dia
+                                var outraMissaMesmoDia = missasOrdenadas
+                                    .FirstOrDefault(m => m.Id != missa.Id && m.Dia == missa.Dia && m.ItensMissa.Any(i => i.MembroId == irmaoId));
+
+                                var detalhe = outraMissaMesmoDia != null
+                                    ? $"{nomeMembro} está às {missa.Horario:HH:mm} e {irmaoInfo.Nome} está em outro horário ({outraMissaMesmoDia.Horario:HH:mm}) no dia {missa.Dia:dd/MM/yyyy}."
+                                    : $"{nomeMembro} está escalado(a) em {missa.Dia:dd/MM/yyyy} às {missa.Horario:HH:mm}, mas seu irmão/vinculado {irmaoInfo.Nome} não está nesta missa.";
+
+                                resultado.IrmaosSeparados.Add(new RaioXAlertaDto
+                                {
+                                    Titulo = $"Irmãos separados: {nomeMembro} e {irmaoInfo.Nome}",
+                                    Detalhe = detalhe,
+                                    Dia = missa.Dia,
+                                    Horario = missa.Horario,
+                                    Severidade = "Aviso"
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 4. Sobrecarga no mesmo dia (2+ missas no mesmo dia)
+            var alocacoesPorMembroDia = missasOrdenadas
+                .SelectMany(m => m.ItensMissa
+                    .Where(i => i.MembroId.HasValue)
+                    .Select(i => new { Missa = m, MembroId = i.MembroId!.Value, Nome = i.Membro?.Nome }))
+                .GroupBy(x => new { x.MembroId, x.Missa.Dia })
+                .Where(g => g.Select(x => x.Missa.Id).Distinct().Count() > 1);
+
+            foreach (var grupo in alocacoesPorMembroDia)
+            {
+                var horarios = string.Join(", ", grupo.Select(x => x.Missa.Horario.ToString("HH:mm")).Distinct().OrderBy(h => h));
+                var nome = grupo.First().Nome ?? (mapaMembros.TryGetValue(grupo.Key.MembroId, out var mm) ? mm.Nome : $"Membro #{grupo.Key.MembroId}");
+
+                resultado.SobrecargaMesmoDia.Add(new RaioXAlertaDto
+                {
+                    Titulo = $"{nome} está em {grupo.Select(x => x.Missa.Id).Distinct().Count()} missas no mesmo dia",
+                    Detalhe = $"Dia {grupo.Key.Dia:dd/MM/yyyy} nos horários: {horarios}.",
+                    Dia = grupo.Key.Dia,
+                    Severidade = "Aviso"
+                });
+            }
+
+            // 5. Acima do limite permitido na escala
+            var contagemPorMembro = missasOrdenadas
+                .SelectMany(m => m.ItensMissa)
+                .Where(i => i.MembroId.HasValue)
+                .GroupBy(i => i.MembroId!.Value)
+                .ToDictionary(g => g.Key, g => g.Count());
+
+            if (escala.LimitePermitido > 0)
+            {
+                foreach (var kv in contagemPorMembro.Where(x => x.Value > escala.LimitePermitido))
+                {
+                    var nome = mapaMembros.TryGetValue(kv.Key, out var mm) ? mm.Nome : $"Membro #{kv.Key}";
+                    resultado.AcimaDoLimite.Add(new RaioXAlertaDto
+                    {
+                        Titulo = $"{nome} excedeu o limite ({kv.Value}/{escala.LimitePermitido})",
+                        Detalhe = $"Está escalado(a) {kv.Value} vezes, acima do teto configurado de {escala.LimitePermitido}.",
+                        Severidade = "Critico"
+                    });
+                }
+            }
+
+            // 6. Membros ativos com 0 escalas
+            resultado.MembrosAtivosSemEscala = membrosAtivos
+                .Where(m => !contagemPorMembro.ContainsKey(m.Id))
+                .OrderBy(m => m.Nome)
+                .Select(m => m.Nome)
+                .ToList();
+
+            resultado.TotalCriticos = resultado.VagasEmAberto.Count
+                + resultado.ConflitosRestricao.Count
+                + resultado.AcimaDoLimite.Count;
+
+            resultado.TotalAvisos = resultado.IrmaosSeparados.Count
+                + resultado.SobrecargaMesmoDia.Count;
+
+            resultado.TotalAlertas = resultado.TotalCriticos + resultado.TotalAvisos;
+
+            return resultado;
+        }
     }
 }

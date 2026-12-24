@@ -19,5 +19,6 @@ namespace EscalaMensal.Domain.Interfaces
         Task DesbloquearEscalaAsync(int escalaId);
         Task<string> ObterOuGerarCodigoPublicoAsync(int escalaId);
         Task<EscalaPublicaDto?> ObterEscalaPublicaAsync(string codigoPublico);
+        Task<RaioXEscalaDto> GerarRaioXAsync(int escalaId);
     }
 }
